@@ -1,6 +1,6 @@
 # Bulgarca Cepte
 
-Türkçe konuşan başlangıç öğrencileri için mobil Bulgarca PWA’sı. İlk 14 ders kuryelik, kalan dersler genel A1 pratiği içindir. İlerleme ve tekrar kuyruğu tarayıcıda saklanır.
+Türkçe konuşan başlangıç öğrencileri için mobil Bulgarca PWA’sı.Genel A1 pratiği içindir. İlerleme ve tekrar kuyruğu tarayıcıda saklanır.
 
 ## Yerel geliştirme
 

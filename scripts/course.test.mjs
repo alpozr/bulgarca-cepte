@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { alphabet, lesson, reading, verbs, words } from '../src/content.ts';
+import { finish, initial, normalizeAnswer, recordAnswer } from '../src/progress.ts';
+
+test('90 lessons have five verbs and five words and the correct course phase', () => {
+  const delivery = new Set();
+  for (let day = 1; day <= 90; day++) {
+    const { cards, rule, topic } = lesson(day);
+    assert.ok(rule.example && topic);
+    assert.equal(new Set(cards.map(card => card.id)).size, 10);
+    assert.ok(cards.slice(0, 5).every(card => verbs.includes(card)));
+    assert.ok(cards.slice(5).every(card => words.includes(card)));
+    for (const card of cards) {
+      assert.ok(card.bg && card.tr);
+      if (day <= 14) {
+        assert.ok(!delivery.has(card.id));
+        delivery.add(card.id);
+      } else {
+        assert.ok(!delivery.has(card.id));
+      }
+    }
+  }
+});
+test('review scheduling progresses and a wrong answer resets the interval', () => {
+  const id = 'sentence:1';
+  const date = new Date(2026, 11, 3, 10);
+  let progress = recordAnswer(initial, id, false, date);
+  assert.equal(progress.reviews[id].due, +date + 600000);
+  for (const days of [1, 3, 7, 14, 30]) {
+    const now = new Date(progress.reviews[id].due);
+    progress = recordAnswer(progress, id, true, now);
+    const expected = new Date(now);
+    expected.setDate(expected.getDate() + days);
+    assert.equal(progress.reviews[id].due, +expected);
+  }
+  assert.equal(recordAnswer(progress, id, false, date).reviews[id].level, 0);
+  assert.equal(recordAnswer(progress, id, true, new Date(progress.reviews[id].due)).reviews[id], undefined);
+  assert.equal(progress.attempts, 6);
+  assert.equal(progress.correct, 5);
+});
+test('lesson completion is idempotent and stops at 90', () => {
+  let progress = finish(initial, 1);
+  assert.equal(progress.day, 2);
+  assert.deepEqual(finish(progress, 1), progress);
+  progress = finish(progress, 90);
+  assert.equal(progress.day, 90);
+  assert.equal(progress.completed.length, 2);
+});
+test('normalization preserves Cyrillic й and removes stress and terminal punctuation', () => {
+  assert.equal(alphabet.length, 30);
+  assert.equal(reading('Поща'), 'poşta');
+  assert.equal(normalizeAnswer('  КО́Й   Е  ?  '.trim()), 'кой е');
+  assert.notEqual(normalizeAnswer('кои'), normalizeAnswer('кой'));
+});
+
+test('sentence builder conjugates and places the negative and question particles', async () => {
+  const { buildSentence } = await import('../src/builder.ts');
+  const choices = { subject:'Тя', verb:'нося', object:'поръчката' };
+  assert.equal(buildSentence({ ...choices, mode:'positive' }), 'Тя носи поръчката.');
+  assert.equal(buildSentence({ ...choices, mode:'negative' }), 'Тя не носи поръчката.');
+  assert.equal(buildSentence({ ...choices, mode:'question' }), 'Тя носи ли поръчката?');
+});

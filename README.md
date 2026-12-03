@@ -23,6 +23,10 @@ Depoda **Settings → Pages → Build and deployment → Source** alanından **G
 ## İlk sürümün kapsamı
 
 - 90 dersin her biri 5 fiil ve 5 kelime içerir. İlk 14 dersin kartları ilk kez gösterilir. A1 aşamasında sınırlı sözcük havuzu ve 12 gramer konusu tekrar kullanılır.
-- Türkçe okunuş yaklaşık harf karşılıklarıyla üretilir. Sesler Bulgarca eSpeak NG ile üretilmiş sentetik MP3 klipleridir. Yeni klipleri üretmek için eSpeak NG ve FFmpeg kurulu olmalıdır. Ardından `node scripts/audio.mjs` çalıştırılır.
+- Türkçe okunuş yaklaşık harf karşılıklarıyla üretilir. Sesler Piper’ın Bulgarca Dimitar modeliyle yerelde üretilmiş sentetik MP3 klipleridir. [Dimitar model kartı](https://huggingface.co/rhasspy/piper-voices/blob/main/bg/bg_BG/dimitar/medium/MODEL_CARD)
 - Yazılı cümle testi hedef örneği kontrol eder. Aynı anlama gelen alternatif Kiril cümleleri otomatik değerlendirilmez. Sesli cevap veya aksan puanlama özelliği yoktur.
 - Dört teslimat senaryosu birer karar adımı içerir.
+
+## Telaffuz kayıtlarını yenileme
+
+Python ortamına `piper-tts>=1.5` kur ve FFmpeg’i kullanılabilir hale getir. Dimitar modelinin `.onnx` ve `.onnx.json` dosyalarını aynı dizine indir. Ardından `node scripts/audio.mjs /dosya/yolu/bg_BG-dimitar-medium.onnx` komutunu çalıştır. Uygulama yalnızca üretilen MP3 dosyalarını içerir.

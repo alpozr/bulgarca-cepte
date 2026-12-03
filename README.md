@@ -24,8 +24,8 @@ Depoda **Settings → Pages → Build and deployment → Source** alanından **G
 
 - 90 dersin her biri 5 fiil ve 5 kelime içerir. İlk 14 dersin kartları ilk kez gösterilir. A1 aşamasında sınırlı sözcük havuzu ve 12 gramer konusu tekrar kullanılır.
 - Türkçe okunuş yaklaşık harf karşılıklarıyla üretilir. Sesler Piper’ın Bulgarca Dimitar modeliyle yerelde üretilmiş sentetik MP3 klipleridir. [Dimitar model kartı](https://huggingface.co/rhasspy/piper-voices/blob/main/bg/bg_BG/dimitar/medium/MODEL_CARD)
-- Yazılı cümle testi hedef örneği kontrol eder. Aynı anlama gelen alternatif Kiril cümleleri otomatik değerlendirilmez. Sesli cevap veya aksan puanlama özelliği yoktur.
-- Dört teslimat senaryosu birer karar adımı içerir.
+- Her dersin testinde 10 kelime, 5 cümle yazma ve 5 soru yazma alıştırması vardır. Yazılı cevaplar hedef örnek ve tanımlı Kiril alternatifleriyle karşılaştırılır. Sesli cevap veya aksan puanlama özelliği yoktur.
+- Dört teslimat başlığında 19 konuşma durumu bulunur. Müşteriyle telefon görüşmesi başlığında yedi durum vardır.
 
 ## Telaffuz kayıtlarını yenileme
 

@@ -61,3 +61,38 @@ test('sentence builder conjugates and places the negative and question particles
   assert.equal(buildSentence({ ...choices, mode:'negative' }), 'Тя не носи поръчката.');
   assert.equal(buildSentence({ ...choices, mode:'question' }), 'Тя носи ли поръчката?');
 });
+
+test('all lessons offer five statement prompts and five question prompts with stable review identities', async () => {
+  const { dailyWriting, writingById } = await import('../src/writing.ts');
+  for (let day = 1; day <= 90; day++) {
+    const exercises = dailyWriting(day);
+    assert.deepEqual(exercises.map(item => item.kind), [
+      ...Array(5).fill('statement'), ...Array(5).fill('question'),
+    ]);
+    assert.equal(new Set(exercises.map(item => item.id)).size, 10);
+    for (const exercise of exercises) {
+      assert.equal(writingById(exercise.id), exercise);
+      assert.ok(exercise.prompt);
+      assert.ok([exercise.answer, ...exercise.alternatives].every(answer =>
+        answer.endsWith(exercise.kind === 'question' ? '?' : '.')));
+    }
+  }
+  assert.notDeepEqual(dailyWriting(1), dailyWriting(2));
+  assert.notDeepEqual(dailyWriting(14), dailyWriting(15));
+});
+
+test('each original dialogue category has more situations with distinct valid options', async () => {
+  const { dialogues } = await import('../src/content.ts');
+  const { extraDialogues } = await import('../src/dialogues.ts');
+  const scenarios = [...dialogues, ...extraDialogues];
+  assert.equal(scenarios.length, 19);
+  for (const { title } of dialogues) {
+    const group = scenarios.filter(item => item.title === title);
+    assert.ok(group.length >= 4);
+    assert.equal(new Set(group.map(item => item.prompt)).size, group.length);
+  }
+  for (const item of scenarios) {
+    assert.equal(new Set(item.options).size, 3);
+    assert.ok(item.options.includes(item.correct) && item.reply);
+  }
+});

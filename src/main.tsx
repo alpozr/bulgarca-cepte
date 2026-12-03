@@ -3,11 +3,21 @@ import { createRoot } from 'react-dom/client';
 import { alphabet, dialogues, lesson, reading, verbs, words, type Entry } from './content';
 import { finish, initial, normalizeAnswer, recordAnswer, storageKey, type Progress } from './progress';
 import { buildSentence, subjects } from './builder';
+import { extraDialogues } from './dialogues';
+import { dailyWriting, writingById, type WritingExercise } from './writing';
 import { audioFiles } from './audio-map';
 import './style.css';
 
 type View = 'Bugün' | 'Pratik' | 'İlerleme';
-type Question = { id: string; prompt: string; answer: string; meaning?: string; options?: string[]; reply?: string };
+type Question = {
+  id: string;
+  prompt: string;
+  answer: string;
+  options?: string[];
+  reply?: string;
+  writing?: WritingExercise['kind'];
+  alternatives?: string[];
+};
 type Quiz = { title: string; questions: Question[]; lessonDay?: number };
 
 function shuffle<T,>(items: readonly T[]): T[] {
@@ -28,8 +38,14 @@ function sentence(day: number): Question {
   const { rule } = lesson(day);
   return { id: 'sentence:' + day, prompt: rule.meaning, answer: rule.example };
 }
+function writingQuestion(exercise: WritingExercise): Question {
+  const { id, prompt, answer, alternatives, kind } = exercise;
+  return { id, prompt, answer, alternatives, writing:kind };
+}
+
+const scenarios = [...dialogues, ...extraDialogues];
 function scenario(index: number): Question {
-  const item = dialogues[index];
+  const item = scenarios[index];
   return { id: 'scenario:' + index, prompt: item.prompt, answer: item.correct, options: shuffle(item.options), reply: item.reply };
 }
 function savedProgress() {
@@ -96,8 +112,9 @@ function App() {
   function submit(value: string) {
     if (!question || feedback || !value.trim()) return;
     const normalized = normalizeAnswer(value.trim());
-    const correct = normalized === normalizeAnswer(question.answer);
-    const usedReading = !question.options && normalized === normalizeAnswer(reading(question.answer));
+    const accepted = [question.answer, ...(question.alternatives ?? [])];
+    const correct = accepted.some(candidate => normalized === normalizeAnswer(candidate));
+    const usedReading = !question.options && accepted.some(candidate => normalized === normalizeAnswer(reading(candidate)));
     setAnswer(value);
     setFeedback(correct ? 'correct' : usedReading ? 'reading' : 'incorrect');
     if (correct) setScore(total => total + 1);
@@ -116,6 +133,10 @@ function App() {
   function repeat() {
     const questions = dueIds.flatMap(key => {
       if (key.startsWith('sentence:')) return [sentence(Number(key.slice(9)))];
+      if (key.startsWith('writing:')) {
+        const exercise = writingById(key);
+        return exercise ? [writingQuestion(exercise)] : [];
+      }
       if (key.startsWith('scenario:')) return [scenario(Number(key.slice(9)))];
       const card = [...verbs, ...words].find(item => 'word:' + item.id === key);
       return card ? [vocabulary(card)] : [];
@@ -141,13 +162,13 @@ function App() {
         <button className="quiet" onClick={() => setQuiz(undefined)}>← Geri</button>
         <h1>{quiz.title}</h1>
         {question ? <>
-          <p className="eyebrow">{index + 1} / {quiz.questions.length}</p>
+          <p className="eyebrow">{index + 1} / {quiz.questions.length}{question.writing === 'statement' && ' · Cümle yazma'}{question.writing === 'question' && ' · Soru yazma'}</p>
           <progress value={index} max={quiz.questions.length} aria-label="Test ilerlemesi" />
           <h2 lang={question.id.startsWith('word:') ? 'bg' : 'tr'}>{question.prompt}</h2>
           {question.options ? <div className="options">{question.options.map(option =>
             <button key={option} disabled={!!feedback} className={feedback && option === question.answer ? 'right' : feedback && option === answer ? 'wrong' : ''} onClick={() => submit(option)}>{option}</button>
           )}</div> : <form onSubmit={event => { event.preventDefault(); submit(answer); }}>
-            <label htmlFor="sentence">Bulgarca cümleyi Kiril alfabesiyle yaz</label>
+            <label htmlFor="sentence">{question.writing === 'question' ? 'Bulgarca soruyu Kiril alfabesiyle yaz' : 'Bulgarca cümleyi Kiril alfabesiyle yaz'}</label>
             <input id="sentence" value={answer} disabled={!!feedback} onChange={event => setAnswer(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
             <details><summary>Kiril klavyesi</summary><div className="alphabet mini">{alphabet.map(([letter]) =>
               <button type="button" disabled={!!feedback} key={letter} onClick={() => setAnswer(value => value + letter)}>{letter}</button>
@@ -193,12 +214,19 @@ function App() {
         </section>
         <section className="panel"><h2>{daily.rule.title}</h2><p>{daily.rule.tr}</p>
           <div className="example"><strong><Bulgarian>{daily.rule.example}</Bulgarian></strong><button className="quiet" onClick={() => play(daily.rule.example)}>Dinle</button><br />{daily.rule.meaning}<br /><span lang="en">{daily.rule.en}</span></div>
-          <button className="primary" onClick={() => start({ title:'Günün testi', lessonDay:day, questions:[...shuffle(daily.cards).map(vocabulary), sentence(day)] })}>Ders testine başla</button>
+          <button className="primary" onClick={() => start({ title:'Günün testi', lessonDay:day, questions:[...shuffle(daily.cards).map(vocabulary), ...dailyWriting(day).map(writingQuestion)] })}>Ders testine başla</button>
         </section>
       </> : view === 'Pratik' ? <>
         <h1>Pratik</h1>
         <section className="panel"><h2>Aralıklı tekrar</h2><p>{dueIds.length ? `${dueIds.length} soru tekrar için hazır.` : progress.reviews && Object.keys(progress.reviews).length ? 'Tekrar zamanı gelen soru yok.' : 'Yanlış cevapladığın sorular burada birikir.'}</p><button className="primary" disabled={!dueIds.length} onClick={repeat}>Tekrarı başlat</button></section>
-        <section className="panel"><h2>Teslimat simülasyonları</h2><div className="options">{dialogues.map((item, i) => <button key={item.title} onClick={() => start({ title:item.title, questions:[scenario(i)] })}>{item.title}</button>)}</div></section>
+        <section className="panel"><h2>Teslimat simülasyonları</h2>
+          <div className="options">{dialogues.map(({ title }) => {
+            const matching = scenarios.flatMap((item, i) => item.title === title ? [i] : []);
+            return <button key={title} onClick={() => start({ title, questions:matching.map(scenario) })}>
+              {title} <span className="muted">· {matching.length} durum</span>
+            </button>;
+          })}</div>
+        </section>
         <section className="panel"><h2>Kendi cümleni kur</h2><p>Özne ve fiili değiştir. Olumlu cümleyi olumsuza ya da soruya dönüştür.</p>
           <div className="builder">
             <label>Özne<select value={builder.subject} onChange={event => setBuilder({ ...builder, subject:event.target.value })}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select></label>

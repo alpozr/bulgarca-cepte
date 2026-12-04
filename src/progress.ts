@@ -18,6 +18,22 @@ export function localDate(now: Date) {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
 }
 
+export function formatReviewTime(due: number, now: number, language: 'tr' | 'en') {
+  const date = new Date(due);
+  const today = new Date(now);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dateKey = localDate(date);
+  const labels = language === 'tr' ? ['Bugün', 'Yarın'] : ['Today', 'Tomorrow'];
+  const dayLabel = dateKey === localDate(today) ? labels[0]
+    : dateKey === localDate(tomorrow) ? labels[1] : undefined;
+
+  if (dayLabel) {
+    return dayLabel + ' ' + new Intl.DateTimeFormat(language, { timeStyle:'short' }).format(date);
+  }
+  return new Intl.DateTimeFormat(language, { dateStyle:'medium', timeStyle:'short' }).format(date);
+}
+
 export function recordAnswer(state: Progress, key: string, correct: boolean, now = new Date()): Progress {
   const reviews = { ...state.reviews };
   const existing = reviews[key];

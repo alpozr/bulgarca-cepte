@@ -159,3 +159,13 @@ test('cloud progress combines changes from two devices without double counting a
   assert.equal(next.draft.attempts, 4);
   assert.equal(next.draft.correct, 2);
 });
+
+test('review labels distinguish a later time today from an earlier clock time tomorrow', async () => {
+  const { formatReviewTime } = await import('../src/progress.ts');
+  const now = +new Date(2026, 11, 4, 16, 34);
+  assert.equal(formatReviewTime(+new Date(2026, 11, 4, 16, 45), now, 'tr'), 'Bugün 16:45');
+  const tomorrow = +new Date(2026, 11, 5, 16, 23);
+  assert.equal(formatReviewTime(tomorrow, now, 'tr'), 'Yarın 16:23');
+  assert.match(formatReviewTime(tomorrow, now, 'en'), /^Tomorrow/);
+  assert.match(formatReviewTime(+new Date(2026, 11, 6, 16, 23), now, 'tr'), /6 Ara 2026/);
+});

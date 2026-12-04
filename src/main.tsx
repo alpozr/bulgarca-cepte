@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { alphabet, dialogues, lesson, reading, verbs, words, type Entry } from './content';
-import { finish, normalizeAnswer, recordAnswer } from './progress';
+import { finish, formatReviewTime, normalizeAnswer, recordAnswer } from './progress';
 import type { Session } from '@supabase/supabase-js';
 import { Account } from './account';
 import { clearAuthReturn, isAuthReturn, supabase } from './supabase';
@@ -135,7 +135,7 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
   const nextReview = reviewEntries.reduce((earliest, [, review]) =>
     review.due > now ? Math.min(earliest, review.due) : earliest, Infinity);
   const nextReviewLabel = waitingCount > 0
-    ? new Intl.DateTimeFormat(language, { dateStyle:'medium', timeStyle:'short' }).format(nextReview)
+    ? formatReviewTime(nextReview, now, language)
     : '';
   const completed = progress.completed.includes(String(day));
 
@@ -309,7 +309,7 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
           <h2>{t('Aralıklı tekrar', 'Spaced review')}</h2>
           {reviewEntries.length ? <>
             <p>{t(`${dueIds.length} hazır · ${waitingCount} bekliyor`, `${dueIds.length} ready · ${waitingCount} waiting`)}</p>
-            {waitingCount > 0 && <p className="muted">{t('Sıradaki tekrar', 'Next review')} <time dateTime={new Date(nextReview).toISOString()}>{nextReviewLabel}</time></p>}
+            {waitingCount > 0 && <p className="muted">{t('Bekleyen ilk soru', 'First waiting question')} · <time dateTime={new Date(nextReview).toISOString()}>{nextReviewLabel}</time></p>}
           </> : <p>{t('Yanlış cevapladığın sorular burada birikir.', 'Questions you get wrong will appear here.')}</p>}
           <button className="primary" disabled={!dueIds.length} onClick={repeat}>{t('Tekrarı başlat', 'Start review')}</button>
         </section>

@@ -4,6 +4,7 @@ import { alphabet, dialogues, lesson, reading, verbs, words, type Entry } from '
 import { finish, initial, normalizeAnswer, recordAnswer, storageKey, type Progress } from './progress';
 import { buildSentence, subjects } from './builder';
 import { extraDialogues } from './dialogues';
+import { writingHints } from './writing-hints';
 import { dailyWriting, writingById, type WritingExercise } from './writing';
 import { audioFiles } from './audio-map';
 import './style.css';
@@ -18,7 +19,7 @@ type Question = {
   writing?: WritingExercise['kind'];
   alternatives?: string[];
 };
-type Quiz = { title: string; questions: Question[]; lessonDay?: number };
+type Quiz = { title: string; questions: Question[]; lessonDay?: number; isReview?: boolean };
 
 function shuffle<T,>(items: readonly T[]): T[] {
   const copy = [...items];
@@ -36,7 +37,7 @@ function vocabulary(card: Entry): Question {
 }
 function sentence(day: number): Question {
   const { rule } = lesson(day);
-  return { id: 'sentence:' + day, prompt: rule.meaning, answer: rule.example };
+  return { id: 'sentence:' + day, prompt: rule.meaning, answer: rule.example, writing:rule.example.endsWith('?') ? 'question' : 'statement' };
 }
 function writingQuestion(exercise: WritingExercise): Question {
   const { id, prompt, answer, alternatives, kind } = exercise;
@@ -141,7 +142,7 @@ function App() {
       const card = [...verbs, ...words].find(item => 'word:' + item.id === key);
       return card ? [vocabulary(card)] : [];
     });
-    if (questions.length) start({ title:'Aralıklı tekrar', questions });
+    if (questions.length) start({ title:'Aralıklı tekrar', questions, isReview:true });
   }
   function navigate(next: View) {
     setView(next);
@@ -151,6 +152,7 @@ function App() {
   }
 
   const built = buildSentence(builder);
+  const hints = quiz?.isReview && question?.writing && !feedback ? writingHints(question.answer) : undefined;
 
   return <>
     <audio ref={player} preload="none" />
@@ -170,6 +172,12 @@ function App() {
           )}</div> : <form onSubmit={event => { event.preventDefault(); submit(answer); }}>
             <label htmlFor="sentence">{question.writing === 'question' ? 'Bulgarca soruyu Kiril alfabesiyle yaz' : 'Bulgarca cümleyi Kiril alfabesiyle yaz'}</label>
             <input id="sentence" value={answer} disabled={!!feedback} onChange={event => setAnswer(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+            {hints && <details key={question.id} className="example">
+              <summary>İpuçlarını göster</summary>
+              <p>{hints.guidance}</p>
+              {hints.clue && <p>Bulgarca ipucu <strong><Bulgarian>{hints.clue}</Bulgarian></strong></p>}
+              <p>Örnek cevabın baş harfleri <strong><Bulgarian>{hints.initials}</Bulgarian></strong></p>
+            </details>}
             <details><summary>Kiril klavyesi</summary><div className="alphabet mini">{alphabet.map(([letter]) =>
               <button type="button" disabled={!!feedback} key={letter} onClick={() => setAnswer(value => value + letter)}>{letter}</button>
             )}<button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value + ' ')}>Boşluk</button><button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value.slice(0, -1))}>Sil</button></div></details>

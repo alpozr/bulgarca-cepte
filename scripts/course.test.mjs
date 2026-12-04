@@ -96,3 +96,18 @@ test('each original dialogue category has more situations with distinct valid op
     assert.ok(item.options.includes(item.correct) && item.reply);
   }
 });
+
+test('writing hints distinguish question types and keep the target answer hidden', async () => {
+  const { writingHints } = await import('../src/writing-hints.ts');
+  const yesNo = writingHints('Готова ли е поръчката?');
+  assert.equal(yesNo.clue, 'ли');
+  assert.equal(yesNo.initials, 'Г… л… е… п…?');
+  assert.match(yesNo.guidance, /Evet\/hayır/);
+  const open = writingHints('Къде е входът?');
+  assert.equal(open.clue, 'Къде');
+  assert.match(open.guidance, /soru sözcüğü/);
+  const negative = writingHints('Не знам кода.');
+  assert.equal(negative.clue, 'Не');
+  assert.match(negative.guidance, /Olumsuz/);
+  assert.equal(writingHints('Чакам на входа.').clue, 'входа');
+});

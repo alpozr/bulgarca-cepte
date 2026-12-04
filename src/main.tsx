@@ -122,7 +122,14 @@ function LearningApp({ session }: { session: Session | null }) {
 
   const daily = lesson(day);
   const question = quiz?.questions[index];
-  const dueIds = Object.keys(progress.reviews).filter(key => progress.reviews[key].due <= now);
+  const reviewEntries = Object.entries(progress.reviews);
+  const dueIds = reviewEntries.filter(([, review]) => review.due <= now).map(([id]) => id);
+  const waitingCount = reviewEntries.length - dueIds.length;
+  const nextReview = reviewEntries.reduce((earliest, [, review]) =>
+    review.due > now ? Math.min(earliest, review.due) : earliest, Infinity);
+  const nextReviewLabel = waitingCount > 0
+    ? new Intl.DateTimeFormat(language, { dateStyle:'medium', timeStyle:'short' }).format(nextReview)
+    : '';
   const completed = progress.completed.includes(String(day));
 
   function play(text: string) {
@@ -179,6 +186,7 @@ function LearningApp({ session }: { session: Session | null }) {
     if (questions.length) start({ title:'Aralıklı tekrar', titleEn:'Spaced review', questions, isReview:true });
   }
   function navigate(next: View) {
+    setNow(Date.now());
     setView(next);
     setQuiz(undefined);
     setAudioFailed(false);
@@ -242,6 +250,10 @@ function LearningApp({ session }: { session: Session | null }) {
               {' '}{question.optionLabelsEn
                 ? t(question.answer, question.optionLabelsEn[question.answer])
                 : <Bulgarian>{question.answer}</Bulgarian>}
+              {feedback !== 'correct' && <><br />{t(
+                'Tekrar listene eklendi. 10 dakika sonra hazır olacak.',
+                'Added to your review queue. It will be ready in 10 minutes.',
+              )}</>}
               {feedback === 'correct' && question.reply && <><br />{t(question.reply, question.replyEn ?? question.reply)}</>}
             </p>
             <button className="primary" onClick={advance}>{index + 1 === quiz.questions.length ? t('Sonucu gör', 'See results') : t('Devam et', 'Continue')}</button>
@@ -282,7 +294,14 @@ function LearningApp({ session }: { session: Session | null }) {
         </section>
       </> : view === 'Pratik' ? <>
         <h1>{t('Pratik', 'Practice')}</h1>
-        <section className="panel"><h2>{t('Aralıklı tekrar', 'Spaced review')}</h2><p>{dueIds.length ? t(`${dueIds.length} soru tekrar için hazır.`, `${dueIds.length} ready for review.`) : progress.reviews && Object.keys(progress.reviews).length ? t('Tekrar zamanı gelen soru yok.', 'No items are due for review.') : t('Yanlış cevapladığın sorular burada birikir.', 'Questions you get wrong will appear here.')}</p><button className="primary" disabled={!dueIds.length} onClick={repeat}>{t('Tekrarı başlat', 'Start review')}</button></section>
+        <section className="panel">
+          <h2>{t('Aralıklı tekrar', 'Spaced review')}</h2>
+          {reviewEntries.length ? <>
+            <p>{t(`${dueIds.length} hazır · ${waitingCount} bekliyor`, `${dueIds.length} ready · ${waitingCount} waiting`)}</p>
+            {waitingCount > 0 && <p className="muted">{t('Sıradaki tekrar', 'Next review')} <time dateTime={new Date(nextReview).toISOString()}>{nextReviewLabel}</time></p>}
+          </> : <p>{t('Yanlış cevapladığın sorular burada birikir.', 'Questions you get wrong will appear here.')}</p>}
+          <button className="primary" disabled={!dueIds.length} onClick={repeat}>{t('Tekrarı başlat', 'Start review')}</button>
+        </section>
         <section className="panel"><h2>{t('Teslimat simülasyonları', 'Delivery role-play')}</h2>
           <div className="options">{dialogues.map(({ title }) => {
             const matching = scenarios.flatMap((item, i) => item.title === title ? [i] : []);

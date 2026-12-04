@@ -9,17 +9,27 @@ import { dailyWriting, writingById, type WritingExercise } from './writing';
 import { audioFiles } from './audio-map';
 import './style.css';
 
+type Language = 'tr' | 'en';
 type View = 'Bugün' | 'Pratik' | 'İlerleme';
+const languageKey = 'bulgarca-cepte-language';
+const englishViews: Record<View, string> = { Bugün:'Today', Pratik:'Practice', İlerleme:'Progress' };
+const scenarioTitles: Record<string, string> = {
+  Restoranda:'At the restaurant', 'Müşteriyi arama':'Calling the customer',
+  'Adres bulma':'Finding the address', Teslimat:'Delivery',
+};
 type Question = {
   id: string;
   prompt: string;
+  promptEn?: string;
   answer: string;
   options?: string[];
+  optionLabelsEn?: Record<string, string>;
   reply?: string;
+  replyEn?: string;
   writing?: WritingExercise['kind'];
   alternatives?: string[];
 };
-type Quiz = { title: string; questions: Question[]; lessonDay?: number; isReview?: boolean };
+type Quiz = { title: string; titleEn: string; questions: Question[]; lessonDay?: number; isReview?: boolean };
 
 function shuffle<T,>(items: readonly T[]): T[] {
   const copy = [...items];
@@ -32,22 +42,36 @@ function shuffle<T,>(items: readonly T[]): T[] {
 
 function vocabulary(card: Entry): Question {
   const pool = verbs.includes(card) ? verbs : words;
-  const distractors = [...new Set(shuffle(pool).map(item => item.tr))].filter(tr => tr !== card.tr);
-  return { id: 'word:' + card.id, prompt: card.bg, answer: card.tr, options: shuffle([card.tr, ...distractors.slice(0, 3)]) };
+  const choices = [card];
+  for (const candidate of shuffle(pool)) {
+    if (choices.length === 4) break;
+    if (choices.every(choice => choice.tr !== candidate.tr && choice.en !== candidate.en)) {
+      choices.push(candidate);
+    }
+  }
+  return {
+    id: 'word:' + card.id, prompt: card.bg, answer: card.tr,
+    options: shuffle(choices.map(choice => choice.tr)),
+    optionLabelsEn: Object.fromEntries(choices.map(choice => [choice.tr, choice.en])),
+  };
 }
 function sentence(day: number): Question {
   const { rule } = lesson(day);
-  return { id: 'sentence:' + day, prompt: rule.meaning, answer: rule.example, writing:rule.example.endsWith('?') ? 'question' : 'statement' };
+  return { id: 'sentence:' + day, prompt: rule.meaning, promptEn: rule.meaningEn ?? rule.en, answer: rule.example, writing:rule.example.endsWith('?') ? 'question' : 'statement' };
 }
 function writingQuestion(exercise: WritingExercise): Question {
-  const { id, prompt, answer, alternatives, kind } = exercise;
-  return { id, prompt, answer, alternatives, writing:kind };
+  const { id, prompt, promptEn, answer, alternatives, kind } = exercise;
+  return { id, prompt, promptEn, answer, alternatives, writing:kind };
 }
 
 const scenarios = [...dialogues, ...extraDialogues];
 function scenario(index: number): Question {
   const item = scenarios[index];
-  return { id: 'scenario:' + index, prompt: item.prompt, answer: item.correct, options: shuffle(item.options), reply: item.reply };
+  return { id: 'scenario:' + index, prompt: item.prompt, promptEn: item.promptEn, answer: item.correct, options: shuffle(item.options), reply: item.reply, replyEn: item.replyEn };
+}
+function savedLanguage(): Language {
+  try { return localStorage.getItem(languageKey) === 'en' ? 'en' : 'tr'; }
+  catch { return 'tr'; }
 }
 function savedProgress() {
   try {
@@ -61,6 +85,8 @@ function Bulgarian({ children }: { children: string }) {
   return <span lang="bg">{children}</span>;
 }
 function App() {
+  const [language, setLanguage] = useState(savedLanguage);
+  const t = (turkish: string, english: string) => language === 'en' ? english : turkish;
   const [progress, setProgress] = useState(savedProgress);
   const [day, setDay] = useState(progress.day);
   const [view, setView] = useState<View>('Bugün');
@@ -69,13 +95,17 @@ function App() {
   const [answer, setAnswer] = useState('');
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | 'reading'>();
   const [score, setScore] = useState(0);
-  const [notice, setNotice] = useState('');
+  const [audioFailed, setAudioFailed] = useState(false);
   const [storageFailed, setStorageFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [builder, setBuilder] = useState({ subject: 'Аз', verb: 'нося', object: 'поръчката', mode: 'positive' });
   const resultRef = useRef<HTMLParagraphElement>(null);
   const player = useRef<HTMLAudioElement>(null);
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try { localStorage.setItem(languageKey, language); } catch { /* The current session can still switch languages. */ }
+  }, [language]);
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(progress)); }
     catch { setStorageFailed(true); }
@@ -95,10 +125,10 @@ function App() {
     const id = audioFiles[text];
     const audio = player.current;
     if (!id || !audio) return;
-    setNotice('');
+    setAudioFailed(false);
     audio.src = new URL('./audio/' + id + '.mp3', document.baseURI).href;
     audio.play().catch(error => {
-      if (error.name !== 'AbortError') setNotice('Ses çalınamadı. İlk çevrimiçi yüklemenin tamamlandığını kontrol et.');
+      if (error.name !== 'AbortError') setAudioFailed(true);
     });
   }
 
@@ -115,7 +145,7 @@ function App() {
     const normalized = normalizeAnswer(value.trim());
     const accepted = [question.answer, ...(question.alternatives ?? [])];
     const correct = accepted.some(candidate => normalized === normalizeAnswer(candidate));
-    const usedReading = !question.options && accepted.some(candidate => normalized === normalizeAnswer(reading(candidate)));
+    const usedReading = !question.options && accepted.some(candidate => [reading(candidate), reading(candidate, language)].some(text => normalized === normalizeAnswer(text)));
     setAnswer(value);
     setFeedback(correct ? 'correct' : usedReading ? 'reading' : 'incorrect');
     if (correct) setScore(total => total + 1);
@@ -142,127 +172,139 @@ function App() {
       const card = [...verbs, ...words].find(item => 'word:' + item.id === key);
       return card ? [vocabulary(card)] : [];
     });
-    if (questions.length) start({ title:'Aralıklı tekrar', questions, isReview:true });
+    if (questions.length) start({ title:'Aralıklı tekrar', titleEn:'Spaced review', questions, isReview:true });
   }
   function navigate(next: View) {
     setView(next);
     setQuiz(undefined);
-    setNotice('');
+    setAudioFailed(false);
     window.scrollTo(0, 0);
   }
 
   const built = buildSentence(builder);
-  const hints = quiz?.isReview && question?.writing && !feedback ? writingHints(question.answer) : undefined;
+  const hints = quiz?.isReview && question?.writing && !feedback ? writingHints(question.answer, language) : undefined;
 
   return <>
     <audio ref={player} preload="none" />
-    <header className="top"><div className="shell brand"><span className="logo" aria-hidden="true">Б</span><strong>Bulgarca Cepte</strong><span className="level">A1</span></div></header>
+    <header className="top"><div className="shell brand"><span className="logo" aria-hidden="true">Б</span><strong>Bulgarca Cepte</strong><span className="level">A1</span>
+      <select className="language" aria-label={t('Uygulama dili', 'App language')} value={language}
+        onChange={event => setLanguage(event.target.value === 'en' ? 'en' : 'tr')}>
+        <option value="tr" lang="tr">Türkçe</option><option value="en" lang="en">English</option>
+      </select>
+    </div></header>
     <main className="shell">
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {storageFailed && <p className="notice" role="status">Bu tarayıcı ilerlemeyi kaydedemiyor. Değişiklikler bu oturumda saklanır.</p>}
+      {audioFailed && <p className="notice" role="status">{t(
+        'Ses çalınamadı. İlk çevrimiçi yüklemenin tamamlandığını kontrol et.',
+        'Audio could not play. Make sure the first online load has finished.',
+      )}</p>}
+      {storageFailed && <p className="notice" role="status">{t('Bu tarayıcı ilerlemeyi kaydedemiyor. Değişiklikler bu oturumda saklanır.', 'This browser cannot save your progress. Changes are kept for this session.')}</p>}
       {quiz ? <section className="panel quiz">
-        <button className="quiet" onClick={() => setQuiz(undefined)}>← Geri</button>
-        <h1>{quiz.title}</h1>
+        <button className="quiet" onClick={() => setQuiz(undefined)}>{t('← Geri', '← Back')}</button>
+        <h1>{t(quiz.title, quiz.titleEn)}</h1>
         {question ? <>
-          <p className="eyebrow">{index + 1} / {quiz.questions.length}{question.writing === 'statement' && ' · Cümle yazma'}{question.writing === 'question' && ' · Soru yazma'}</p>
-          <progress value={index} max={quiz.questions.length} aria-label="Test ilerlemesi" />
-          <h2 lang={question.id.startsWith('word:') ? 'bg' : 'tr'}>{question.prompt}</h2>
+          <p className="eyebrow">{index + 1} / {quiz.questions.length}{question.writing === 'statement' && t(' · Cümle yazma', ' · Write a sentence')}{question.writing === 'question' && t(' · Soru yazma', ' · Write a question')}</p>
+          <progress value={index} max={quiz.questions.length} aria-label={t('Test ilerlemesi', 'Quiz progress')} />
+          <h2 lang={question.id.startsWith('word:') ? 'bg' : language}>{t(question.prompt, question.promptEn ?? question.prompt)}</h2>
           {question.options ? <div className="options">{question.options.map(option =>
-            <button key={option} disabled={!!feedback} className={feedback && option === question.answer ? 'right' : feedback && option === answer ? 'wrong' : ''} onClick={() => submit(option)}>{option}</button>
+            <button key={option} disabled={!!feedback} className={feedback && option === question.answer ? 'right' : feedback && option === answer ? 'wrong' : ''} onClick={() => submit(option)}
+              lang={question.reply ? 'bg' : language}>{t(option, question.optionLabelsEn?.[option] ?? option)}</button>
           )}</div> : <form onSubmit={event => { event.preventDefault(); submit(answer); }}>
-            <label htmlFor="sentence">{question.writing === 'question' ? 'Bulgarca soruyu Kiril alfabesiyle yaz' : 'Bulgarca cümleyi Kiril alfabesiyle yaz'}</label>
+            <label htmlFor="sentence">{question.writing === 'question' ? t('Bulgarca soruyu Kiril alfabesiyle yaz', 'Write the Bulgarian question in Cyrillic') : t('Bulgarca cümleyi Kiril alfabesiyle yaz', 'Write the Bulgarian sentence in Cyrillic')}</label>
             <input id="sentence" value={answer} disabled={!!feedback} onChange={event => setAnswer(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} />
             {hints && <details key={question.id} className="example">
-              <summary>İpuçlarını göster</summary>
+              <summary>{t('İpuçlarını göster', 'Show hints')}</summary>
               <p>{hints.guidance}</p>
-              {hints.clue && <p>Bulgarca ipucu <strong><Bulgarian>{hints.clue}</Bulgarian></strong></p>}
-              <p>Örnek cevabın baş harfleri <strong><Bulgarian>{hints.initials}</Bulgarian></strong></p>
+              {hints.clue && <p>{t('Bulgarca ipucu', 'Bulgarian clue')} <strong><Bulgarian>{hints.clue}</Bulgarian></strong></p>}
+              <p>{t('Örnek cevabın baş harfleri', 'First letters of the sample answer')} <strong><Bulgarian>{hints.initials}</Bulgarian></strong></p>
             </details>}
-            <details><summary>Kiril klavyesi</summary><div className="alphabet mini">{alphabet.map(([letter]) =>
+            <details><summary>{t('Kiril klavyesi', 'Cyrillic keyboard')}</summary><div className="alphabet mini">{alphabet.map(([letter]) =>
               <button type="button" disabled={!!feedback} key={letter} onClick={() => setAnswer(value => value + letter)}>{letter}</button>
-            )}<button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value + ' ')}>Boşluk</button><button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value.slice(0, -1))}>Sil</button></div></details>
-            {!feedback && <button className="primary" disabled={!answer.trim()}>Kontrol et</button>}
+            )}<button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value + ' ')}>{t('Boşluk', 'Space')}</button><button type="button" disabled={!!feedback} onClick={() => setAnswer(value => value.slice(0, -1))}>{t('Sil', 'Delete')}</button></div></details>
+            {!feedback && <button className="primary" disabled={!answer.trim()}>{t('Kontrol et', 'Check answer')}</button>}
           </form>}
           {feedback && <>
             <p ref={resultRef} tabIndex={-1} role="status" className={'feedback ' + (feedback === 'correct' ? 'right' : 'wrong')}>
-              {feedback === 'correct' ? 'Doğru!' : feedback === 'reading' ? 'Okunuş doğru. Kiril yazımını da çalışalım.' : 'Beklenen cevap'} {question.answer}
-              {feedback === 'correct' && question.reply && <><br />{question.reply}</>}
+              {feedback === 'correct' ? t('Doğru!', 'Correct!') : feedback === 'reading' ? t('Okunuş doğru. Kiril yazımını da çalışalım.', 'You got the pronunciation. Now try the Cyrillic spelling.') : t('Beklenen cevap', 'Expected answer')}
+              {' '}{question.optionLabelsEn
+                ? t(question.answer, question.optionLabelsEn[question.answer])
+                : <Bulgarian>{question.answer}</Bulgarian>}
+              {feedback === 'correct' && question.reply && <><br />{t(question.reply, question.replyEn ?? question.reply)}</>}
             </p>
-            <button className="primary" onClick={advance}>{index + 1 === quiz.questions.length ? 'Sonucu gör' : 'Devam et'}</button>
+            <button className="primary" onClick={advance}>{index + 1 === quiz.questions.length ? t('Sonucu gör', 'See results') : t('Devam et', 'Continue')}</button>
           </>}
         </> : <>
-          <h2>{score} / {quiz.questions.length} doğru</h2>
-          <p>{quiz.lessonDay ? 'Ders tamamlandı. Yanlış cevapların tekrar listene eklendi.' : 'Pratik tamamlandı.'}</p>
-          <button className="primary" onClick={() => { if (quiz.lessonDay) setDay(progress.day); setQuiz(undefined); }}>Devam et</button>
+          <h2>{score} / {quiz.questions.length} {t('doğru', 'correct')}</h2>
+          <p>{quiz.lessonDay ? t('Ders tamamlandı. Yanlış cevapların tekrar listene eklendi.', 'Lesson complete. Incorrect answers were added to your review queue.') : t('Pratik tamamlandı.', 'Practice complete.')}</p>
+          <button className="primary" onClick={() => { if (quiz.lessonDay) setDay(progress.day); setQuiz(undefined); }}>{t('Devam et', 'Continue')}</button>
         </>}
       </section> : view === 'Bugün' ? <>
         <section className="hero">
           <div className="hero-letter" aria-hidden="true">Б</div>
           <div className="hero-content">
-            <p className="eyebrow">{day <= 14 ? 'Kuryelik Bulgarcası' : 'Genel Bulgarca · A1'}</p>
-            <h1>{daily.topic}</h1>
-            <p>{day}. gün / 90 {completed ? '· Ders tamamlandı' : ''}</p>
-            <progress value={progress.completed.length} max={90} aria-label="Program ilerlemesi" />
+            <p className="eyebrow">{day <= 14 ? t('Kuryelik Bulgarcası', 'Bulgarian for couriers') : t('Genel Bulgarca · A1', 'General Bulgarian · A1')}</p>
+            <h1>{t(daily.topic, daily.topicEn)}</h1>
+            <p>{t(day + '. gün', 'Day ' + day)} / 90 {completed ? t('· Ders tamamlandı', '· Lesson complete') : ''}</p>
+            <progress value={progress.completed.length} max={90} aria-label={t('Program ilerlemesi', 'Course progress')} />
           </div>
         </section>
         <div className="day-row">
-          <button disabled={day === 1} onClick={() => setDay(value => value - 1)}>← Önceki</button>
-          <label>Gün <select value={day} onChange={event => setDay(Number(event.target.value))}>{Array.from({ length: 90 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
-          <button disabled={day === 90} onClick={() => setDay(value => value + 1)}>Sonraki →</button>
+          <button disabled={day === 1} onClick={() => setDay(value => value - 1)}>{t('← Önceki', '← Previous')}</button>
+          <label>{t('Gün', 'Day')} <select value={day} onChange={event => setDay(Number(event.target.value))}>{Array.from({ length: 90 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
+          <button disabled={day === 90} onClick={() => setDay(value => value + 1)}>{t('Sonraki →', 'Next →')}</button>
         </div>
-        <section className="panel"><h2>Bugünün ifadeleri</h2>
+        <section className="panel"><h2>{t('Bugünün ifadeleri', 'Today’s vocabulary')}</h2>
           <div className="word-grid">{[daily.cards.slice(0,5), daily.cards.slice(5)].map((cards, group) => <div key={group}>
-            <h3>{group === 0 ? 'Fiiller' : 'Kelimeler'}</h3>
+            <h3>{group === 0 ? t('Fiiller', 'Verbs') : t('Kelimeler', 'Words')}</h3>
             {cards.map(card => <div className="word" key={card.id}>
-              <div><strong><Bulgarian>{card.bg}</Bulgarian></strong><div className="muted">{reading(card.bg)} · {card.tr}</div></div>
-              <button className="sound" onClick={() => play(card.bg)} aria-label={card.bg + ' telaffuzunu dinle'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></button>
+              <div><strong><Bulgarian>{card.bg}</Bulgarian></strong><div className="muted">{reading(card.bg, language)} · {card[language]}</div></div>
+              <button className="sound" onClick={() => play(card.bg)} aria-label={t(card.bg + ' telaffuzunu dinle', 'Listen to ' + card.bg)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></button>
             </div>)}
           </div>)}</div>
-          <details><summary>Türkçe okunuş hakkında</summary><p>Okunuşlar yaklaşık harf karşılıklarıdır. Vurgu ve bazı sesler değişebilir. Standart telaffuzu dinlemek için Bulgarca sesi kullan.</p></details>
+          <details><summary>{t('Türkçe okunuş hakkında', 'About the pronunciation guide')}</summary><p>{t('Okunuşlar yaklaşık harf karşılıklarıdır. Vurgu ve bazı sesler değişebilir. Standart telaffuzu dinlemek için Bulgarca sesi kullan.', 'The spellings are approximate. Stress and some sounds may vary. Use the Bulgarian audio to hear the pronunciation.')}</p></details>
         </section>
-        <section className="panel"><h2>{daily.rule.title}</h2><p>{daily.rule.tr}</p>
-          <div className="example"><strong><Bulgarian>{daily.rule.example}</Bulgarian></strong><button className="quiet" onClick={() => play(daily.rule.example)}>Dinle</button><br />{daily.rule.meaning}<br /><span lang="en">{daily.rule.en}</span></div>
-          <button className="primary" onClick={() => start({ title:'Günün testi', lessonDay:day, questions:[...shuffle(daily.cards).map(vocabulary), ...dailyWriting(day).map(writingQuestion)] })}>Ders testine başla</button>
+        <section className="panel"><h2>{t(daily.rule.title, daily.rule.titleEn)}</h2><p>{t(daily.rule.tr, daily.rule.explanationEn)}</p>
+          <div className="example"><strong><Bulgarian>{daily.rule.example}</Bulgarian></strong><button className="quiet" onClick={() => play(daily.rule.example)}>{t('Dinle', 'Listen')}</button><br />{language === 'tr' && <>{daily.rule.meaning}<br /></>}<span lang="en">{language === 'tr' ? daily.rule.en : daily.rule.meaningEn ?? daily.rule.en}</span></div>
+          <button className="primary" onClick={() => start({ title:'Günün testi', titleEn:'Daily quiz', lessonDay:day, questions:[...shuffle(daily.cards).map(vocabulary), ...dailyWriting(day).map(writingQuestion)] })}>{t('Ders testine başla', 'Start lesson quiz')}</button>
         </section>
       </> : view === 'Pratik' ? <>
-        <h1>Pratik</h1>
-        <section className="panel"><h2>Aralıklı tekrar</h2><p>{dueIds.length ? `${dueIds.length} soru tekrar için hazır.` : progress.reviews && Object.keys(progress.reviews).length ? 'Tekrar zamanı gelen soru yok.' : 'Yanlış cevapladığın sorular burada birikir.'}</p><button className="primary" disabled={!dueIds.length} onClick={repeat}>Tekrarı başlat</button></section>
-        <section className="panel"><h2>Teslimat simülasyonları</h2>
+        <h1>{t('Pratik', 'Practice')}</h1>
+        <section className="panel"><h2>{t('Aralıklı tekrar', 'Spaced review')}</h2><p>{dueIds.length ? t(`${dueIds.length} soru tekrar için hazır.`, `${dueIds.length} ready for review.`) : progress.reviews && Object.keys(progress.reviews).length ? t('Tekrar zamanı gelen soru yok.', 'No items are due for review.') : t('Yanlış cevapladığın sorular burada birikir.', 'Questions you get wrong will appear here.')}</p><button className="primary" disabled={!dueIds.length} onClick={repeat}>{t('Tekrarı başlat', 'Start review')}</button></section>
+        <section className="panel"><h2>{t('Teslimat simülasyonları', 'Delivery role-play')}</h2>
           <div className="options">{dialogues.map(({ title }) => {
             const matching = scenarios.flatMap((item, i) => item.title === title ? [i] : []);
-            return <button key={title} onClick={() => start({ title, questions:matching.map(scenario) })}>
-              {title} <span className="muted">· {matching.length} durum</span>
+            return <button key={title} onClick={() => start({ title, titleEn:scenarioTitles[title], questions:matching.map(scenario) })}>
+              {t(title, scenarioTitles[title])} <span className="muted">· {matching.length} {t('durum', 'situations')}</span>
             </button>;
           })}</div>
         </section>
-        <section className="panel"><h2>Kendi cümleni kur</h2><p>Özne ve fiili değiştir. Olumlu cümleyi olumsuza ya da soruya dönüştür.</p>
+        <section className="panel"><h2>{t('Kendi cümleni kur', 'Build your own sentence')}</h2><p>{t('Özne ve fiili değiştir. Olumlu cümleyi olumsuza ya da soruya dönüştür.', 'Change the subject and verb. Turn an affirmative sentence into a negative one or a question.')}</p>
           <div className="builder">
-            <label>Özne<select value={builder.subject} onChange={event => setBuilder({ ...builder, subject:event.target.value })}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select></label>
-            <label>Fiil<select value={builder.verb} onChange={event => setBuilder({ ...builder, verb:event.target.value })}><option value="нося">taşımak</option><option value="виждам">görmek</option><option value="търся">aramak</option></select></label>
-            <label>Nesne<select value={builder.object} onChange={event => setBuilder({ ...builder, object:event.target.value })}><option value="поръчката">sipariş</option><option value="торбата">torba</option><option value="кутията">kutu</option></select></label>
-            <label>Cümle türü<select value={builder.mode} onChange={event => setBuilder({ ...builder, mode:event.target.value })}><option value="positive">Olumlu</option><option value="negative">Olumsuz</option><option value="question">Soru (ли)</option></select></label>
-          </div><div className="example" aria-live="polite"><strong><Bulgarian>{built}</Bulgarian></strong><button className="quiet" onClick={() => play(built)}>Dinle</button><br />{reading(built)}</div>
+            <label>{t('Özne', 'Subject')}<select value={builder.subject} onChange={event => setBuilder({ ...builder, subject:event.target.value })}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select></label>
+            <label>{t('Fiil', 'Verb')}<select value={builder.verb} onChange={event => setBuilder({ ...builder, verb:event.target.value })}><option value="нося">{t('taşımak', 'to carry')}</option><option value="виждам">{t('görmek', 'to see')}</option><option value="търся">{t('aramak', 'to look for')}</option></select></label>
+            <label>{t('Nesne', 'Object')}<select value={builder.object} onChange={event => setBuilder({ ...builder, object:event.target.value })}><option value="поръчката">{t('sipariş', 'order')}</option><option value="торбата">{t('torba', 'bag')}</option><option value="кутията">{t('kutu', 'box')}</option></select></label>
+            <label>{t('Cümle türü', 'Sentence type')}<select value={builder.mode} onChange={event => setBuilder({ ...builder, mode:event.target.value })}><option value="positive">{t('Olumlu', 'Affirmative')}</option><option value="negative">{t('Olumsuz', 'Negative')}</option><option value="question">{t('Soru (ли)', 'Question (ли)')}</option></select></label>
+          </div><div className="example" aria-live="polite"><strong><Bulgarian>{built}</Bulgarian></strong><button className="quiet" onClick={() => play(built)}>{t('Dinle', 'Listen')}</button><br />{reading(built, language)}</div>
         </section>
-        <section className="panel"><h2>Kiril alfabesi</h2><div className="alphabet">{alphabet.map(([letter, sound]) => <button key={letter} onClick={() => play(letter)}><strong lang="bg">{letter.toUpperCase()} {letter}</strong><br />{sound}</button>)}</div></section>
+        <section className="panel"><h2>{t('Kiril alfabesi', 'Cyrillic alphabet')}</h2><div className="alphabet">{alphabet.map(([letter, sound]) => <button key={letter} onClick={() => play(letter)}><strong lang="bg">{letter.toUpperCase()} {letter}</strong><br />{language === 'tr' ? sound : reading(letter, language)}</button>)}</div></section>
       </> : <>
-        <h1>İlerleme</h1>
-        <section className="panel"><h2>Öğrenme istatistikleri</h2>
+        <h1>{t('İlerleme', 'Progress')}</h1>
+        <section className="panel"><h2>{t('Öğrenme istatistikleri', 'Learning statistics')}</h2>
           <div className="stats">
-            <div><strong>{progress.completed.length} / 90</strong><span>Tamamlanan ders</span></div>
-            <div><strong>{progress.activeDates.length}</strong><span>Çalışılan gün</span></div>
-            <div><strong>{progress.attempts}</strong><span>Cevaplanan soru</span></div>
-            <div><strong>{progress.attempts ? '%' + Math.round(100 * progress.correct / progress.attempts) : '—'}</strong><span>Doğru cevap oranı</span></div>
+            <div><strong>{progress.completed.length} / 90</strong><span>{t('Tamamlanan ders', 'Lessons completed')}</span></div>
+            <div><strong>{progress.activeDates.length}</strong><span>{t('Çalışılan gün', 'Days practiced')}</span></div>
+            <div><strong>{progress.attempts}</strong><span>{t('Cevaplanan soru', 'Questions answered')}</span></div>
+            <div><strong>{progress.attempts ? new Intl.NumberFormat(language, { style:'percent' }).format(progress.correct / progress.attempts) : '—'}</strong><span>{t('Doğru cevap oranı', 'Accuracy')}</span></div>
           </div>
-          <h3>Ders takvimi</h3><div className="calendar">{Array.from({ length:90 }, (_, i) => {
+          <h3>{t('Ders takvimi', 'Lesson calendar')}</h3><div className="calendar">{Array.from({ length:90 }, (_, i) => {
             const number = i + 1;
             const done = progress.completed.includes(String(number));
-            return <button className={done ? 'right' : ''} key={number} aria-label={`${number}. gün${done ? ', tamamlandı' : ''}`} onClick={() => { setDay(number); navigate('Bugün'); }}>{number}{done ? ' ✓' : ''}</button>;
+            return <button className={done ? 'right' : ''} key={number} aria-label={t(`${number}. gün${done ? ', tamamlandı' : ''}`, `Day ${number}${done ? ', completed' : ''}`)} onClick={() => { setDay(number); navigate('Bugün'); }}>{number}{done ? ' ✓' : ''}</button>;
           })}</div>
         </section>
-        <section className="panel"><h2>iPhone’a ekle</h2><p>Safari’de paylaş menüsünden “Ana Ekrana Ekle”yi seç. İlk yükleme tamamlandığında dersleri çevrimdışı açabilirsin. Bulgarca telaffuz klipleri de ilk yüklemede kaydedilir.</p></section>
+        <section className="panel"><h2>{t('iPhone’a ekle', 'Add to iPhone')}</h2><p>{t('Safari’de paylaş menüsünden “Ana Ekrana Ekle”yi seç. İlk yükleme tamamlandığında dersleri çevrimdışı açabilirsin. Bulgarca telaffuz klipleri de ilk yüklemede kaydedilir.', 'In Safari, open the Share menu and choose “Add to Home Screen”. After the first load, you can open lessons offline. Bulgarian audio clips are saved on the first load too.')}</p></section>
       </>}
     </main>
-    <nav className="bottom" aria-label="Ana menü"><div className="shell">{(['Bugün','Pratik','İlerleme'] as const).map(item => <button key={item} aria-current={view === item ? 'page' : undefined} onClick={() => navigate(item)}>{item}{item === 'Pratik' && dueIds.length > 0 && <span className="count">{dueIds.length}</span>}</button>)}</div></nav>
+    <nav className="bottom" aria-label={t('Ana menü', 'Main menu')}><div className="shell">{(['Bugün','Pratik','İlerleme'] as const).map(item => <button key={item} aria-current={view === item ? 'page' : undefined} onClick={() => navigate(item)}>{t(item, englishViews[item])}{item === 'Pratik' && dueIds.length > 0 && <span className="count">{dueIds.length}</span>}</button>)}</div></nav>
   </>;
 }
 

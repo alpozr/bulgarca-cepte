@@ -15,8 +15,10 @@ h3{font-size:1rem}
 .shell{width:min(calc(100% - 2rem),780px);margin-inline:auto}
 .top{background:#fff;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:.7rem;min-height:64px}
-.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--dark);color:#e2ed91;font-weight:850;font-size:1.25rem}
-.level{margin-left:auto;color:var(--green);background:#e8f0e2;border-radius:25px;padding:.18rem .75rem;font-weight:750;font-size:.875rem}
+.logo{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--dark);color:#e2ed91;font-weight:850;font-size:1.25rem}
+.level{color:var(--green);background:#e8f0e2;border-radius:25px;padding:.18rem .75rem;font-weight:750;font-size:.875rem}
+.language{margin-left:auto;max-width:100%;font-size:.875rem}
+@media(max-width:370px){.brand{gap:.5rem}.brand .level{display:none}}
 main{padding-top:1.3rem;padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
 .hero{position:relative;overflow:hidden;background:var(--dark);color:white;border-radius:22px;padding:clamp(1.25rem,5vw,2.4rem)}
 .hero-content{position:relative}

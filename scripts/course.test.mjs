@@ -111,3 +111,28 @@ test('writing hints distinguish question types and keep the target answer hidden
   assert.match(negative.guidance, /Olumsuz/);
   assert.equal(writingHints('Чакам на входа.').clue, 'входа');
 });
+
+test('English lessons, writing prompts and scenarios have translations and keep their Bulgarian answers', async () => {
+  const { dialogues, grammar } = await import('../src/content.ts');
+  const { dailyWriting } = await import('../src/writing.ts');
+  const { extraDialogues } = await import('../src/dialogues.ts');
+  const { writingHints } = await import('../src/writing-hints.ts');
+  for (const card of [...verbs, ...words]) {
+    assert.ok(card.en && card.tr);
+    assert.equal(card.id, card.bg + '=' + card.tr);
+  }
+  for (const rule of grammar) assert.ok(rule.titleEn && rule.explanationEn && rule.en);
+  for (let day = 1; day <= 90; day++) {
+    assert.ok(lesson(day).topicEn);
+    for (const exercise of dailyWriting(day)) {
+      assert.ok(exercise.promptEn);
+      assert.match(exercise.answer, /\p{Script=Cyrillic}/u);
+    }
+  }
+  for (const scenario of [...dialogues, ...extraDialogues]) {
+    assert.ok(scenario.promptEn);
+    assert.equal(scenario.reply.split(' (')[0], scenario.replyEn.split(' (')[0]);
+  }
+  assert.match(writingHints('Готова ли е поръчката?', 'en').guidance, /yes\/no question/);
+  assert.equal(reading('Поща', 'en'), 'poshta');
+});

@@ -136,3 +136,26 @@ test('English lessons, writing prompts and scenarios have translations and keep 
   assert.match(writingHints('Готова ли е поръчката?', 'en').guidance, /yes\/no question/);
   assert.equal(reading('Поща', 'en'), 'poshta');
 });
+
+test('cloud progress combines changes from two devices without double counting acknowledged answers', async () => {
+  const { acknowledge, mergeProgress } = await import('../src/cloud-progress.ts');
+  const date = new Date(2026, 11, 4, 10);
+  const base = recordAnswer(initial, 'writing:first', false, date);
+  const fromOtherDevice = finish(recordAnswer(base, 'writing:second', true, date), 2);
+  const local = finish(recordAnswer(base, 'writing:third', false, date), 1);
+  const merged = mergeProgress(base, local, fromOtherDevice);
+  assert.deepEqual(merged.completed, ['2', '1']);
+  assert.equal(merged.day, 3);
+  assert.equal(merged.attempts, 3);
+  assert.equal(merged.correct, 1);
+  assert.ok(merged.reviews['writing:third']);
+  const write = { id:'receipt', revision:1, draft:local, merged };
+  const clean = acknowledge({ base, draft:structuredClone(local), dirty:true }, write, merged);
+  assert.equal(clean.dirty, false);
+  assert.equal(clean.draft.attempts, 3);
+  const advanced = recordAnswer(local, 'writing:fourth', true, date);
+  const next = acknowledge({ base, draft:advanced, dirty:true }, write, merged);
+  assert.equal(next.dirty, true);
+  assert.equal(next.draft.attempts, 4);
+  assert.equal(next.draft.correct, 2);
+});

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { alphabet, dialogues, lesson, reading, verbs, words, type Entry } from './content';
-import { finish, initial, normalizeAnswer, recordAnswer, storageKey, type Progress } from './progress';
+import { finish, normalizeAnswer, recordAnswer } from './progress';
+import type { Session } from '@supabase/supabase-js';
+import { Account } from './account';
+import { supabase } from './supabase';
+import { useLearningProgress } from './use-learning-progress';
 import { buildSentence, subjects } from './builder';
 import { extraDialogues } from './dialogues';
 import { writingHints } from './writing-hints';
@@ -73,22 +77,27 @@ function savedLanguage(): Language {
   try { return localStorage.getItem(languageKey) === 'en' ? 'en' : 'tr'; }
   catch { return 'tr'; }
 }
-function savedProgress() {
-  try {
-    const saved = localStorage.getItem(storageKey);
-    return saved ? JSON.parse(saved) as Progress : initial;
-  } catch {
-    return initial;
-  }
-}
 function Bulgarian({ children }: { children: string }) {
   return <span lang="bg">{children}</span>;
 }
 function App() {
+  const [session, setSession] = useState<Session | null>();
+  useEffect(() => {
+    if (!supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  if (supabase && session === undefined) {
+    return <main className="shell" role="status">{savedLanguage() === 'en' ? 'Restoring session…' : 'Oturum yükleniyor…'}</main>;
+  }
+  return <LearningApp key={session?.user.id ?? 'guest'} session={session ?? null} />;
+}
+function LearningApp({ session }: { session: Session | null }) {
   const [language, setLanguage] = useState(savedLanguage);
   const t = (turkish: string, english: string) => language === 'en' ? english : turkish;
-  const [progress, setProgress] = useState(savedProgress);
-  const [day, setDay] = useState(progress.day);
+  const { progress, update:setProgress, storageFailed, status, ready, retry } = useLearningProgress(session?.user.id);
+  const [selectedDay, setDay] = useState<number>();
+  const day = selectedDay ?? progress.day;
   const [view, setView] = useState<View>('Bugün');
   const [quiz, setQuiz] = useState<Quiz>();
   const [index, setIndex] = useState(0);
@@ -96,7 +105,6 @@ function App() {
   const [feedback, setFeedback] = useState<'correct' | 'incorrect' | 'reading'>();
   const [score, setScore] = useState(0);
   const [audioFailed, setAudioFailed] = useState(false);
-  const [storageFailed, setStorageFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [builder, setBuilder] = useState({ subject: 'Аз', verb: 'нося', object: 'поръчката', mode: 'positive' });
   const resultRef = useRef<HTMLParagraphElement>(null);
@@ -106,10 +114,6 @@ function App() {
     document.documentElement.lang = language;
     try { localStorage.setItem(languageKey, language); } catch { /* The current session can still switch languages. */ }
   }, [language]);
-  useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(progress)); }
-    catch { setStorageFailed(true); }
-  }, [progress]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -191,14 +195,24 @@ function App() {
         onChange={event => setLanguage(event.target.value === 'en' ? 'en' : 'tr')}>
         <option value="tr" lang="tr">Türkçe</option><option value="en" lang="en">English</option>
       </select>
+      <Account email={session?.user.email} signedIn={!!session} t={t} />
     </div></header>
     <main className="shell">
+      {session && <p className="sync-status" role="status">
+        {status === 'restoring' && t('İlerleme yükleniyor…', 'Restoring progress…')}
+        {status === 'pending' && t('İlerleme eşitleniyor…', 'Syncing progress…')}
+        {status === 'synced' && t('İlerleme hesabına kaydedildi.', 'Progress saved to your account.')}
+        {status === 'unavailable' && <>
+          {t('Bulut bağlantısı yok. Cihazdaki kayıtla devam edebilirsin.', 'Cloud sync is unavailable. You can continue with the local copy.')}
+          <button className="quiet" onClick={retry}>{t('Tekrar dene', 'Retry')}</button>
+        </>}
+      </p>}
       {audioFailed && <p className="notice" role="status">{t(
         'Ses çalınamadı. İlk çevrimiçi yüklemenin tamamlandığını kontrol et.',
         'Audio could not play. Make sure the first online load has finished.',
       )}</p>}
       {storageFailed && <p className="notice" role="status">{t('Bu tarayıcı ilerlemeyi kaydedemiyor. Değişiklikler bu oturumda saklanır.', 'This browser cannot save your progress. Changes are kept for this session.')}</p>}
-      {quiz ? <section className="panel quiz">
+      {!ready ? null : quiz ? <section className="panel quiz">
         <button className="quiet" onClick={() => setQuiz(undefined)}>{t('← Geri', '← Back')}</button>
         <h1>{t(quiz.title, quiz.titleEn)}</h1>
         {question ? <>
@@ -235,7 +249,7 @@ function App() {
         </> : <>
           <h2>{score} / {quiz.questions.length} {t('doğru', 'correct')}</h2>
           <p>{quiz.lessonDay ? t('Ders tamamlandı. Yanlış cevapların tekrar listene eklendi.', 'Lesson complete. Incorrect answers were added to your review queue.') : t('Pratik tamamlandı.', 'Practice complete.')}</p>
-          <button className="primary" onClick={() => { if (quiz.lessonDay) setDay(progress.day); setQuiz(undefined); }}>{t('Devam et', 'Continue')}</button>
+          <button className="primary" onClick={() => { if (quiz.lessonDay) setDay(undefined); setQuiz(undefined); }}>{t('Devam et', 'Continue')}</button>
         </>}
       </section> : view === 'Bugün' ? <>
         <section className="hero">
@@ -248,9 +262,9 @@ function App() {
           </div>
         </section>
         <div className="day-row">
-          <button disabled={day === 1} onClick={() => setDay(value => value - 1)}>{t('← Önceki', '← Previous')}</button>
+          <button disabled={day === 1} onClick={() => setDay(day - 1)}>{t('← Önceki', '← Previous')}</button>
           <label>{t('Gün', 'Day')} <select value={day} onChange={event => setDay(Number(event.target.value))}>{Array.from({ length: 90 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
-          <button disabled={day === 90} onClick={() => setDay(value => value + 1)}>{t('Sonraki →', 'Next →')}</button>
+          <button disabled={day === 90} onClick={() => setDay(day + 1)}>{t('Sonraki →', 'Next →')}</button>
         </div>
         <section className="panel"><h2>{t('Bugünün ifadeleri', 'Today’s vocabulary')}</h2>
           <div className="word-grid">{[daily.cards.slice(0,5), daily.cards.slice(5)].map((cards, group) => <div key={group}>

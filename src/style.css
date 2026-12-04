@@ -80,3 +80,5 @@ summary{cursor:pointer;padding:.4rem 0;min-height:44px}
 @media(max-width:450px){.brand .level{display:none}.brand{gap:.4rem}}
 .account-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0}
 .account-actions .primary{margin-top:0}
+.account-signup{display:inline-flex;align-items:center;min-height:44px;padding:.56rem .9rem;border:1px solid var(--line);border-radius:11px;color:var(--green);font-weight:650;text-decoration:none}
+.account-signup:hover{border-color:var(--green)}

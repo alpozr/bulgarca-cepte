@@ -21,7 +21,7 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
     return () => controller.abort();
   }, [checkingProvider]);
 
-  async function submit(register = false) {
+  async function submit() {
     if (!supabase || pending) return;
     setPending(true);
     setFailed(false);
@@ -34,7 +34,6 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
           provider:'google', options:{
             redirectTo:authRedirect,
             skipBrowserRedirect:true,
-            queryParams:register ? { prompt:'select_account' } : undefined,
           },
         });
         if (error || !data.url) throw error ?? new Error('Missing redirect');
@@ -60,10 +59,12 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
           {email && <p>{email}</p>}
           <button className="primary" disabled={pending} onClick={() => void submit()}>{t('Çıkış yap', 'Sign out')}</button>
         </> : <>
-          <p>{t('Google hesabınla devam et. İlk girişte Bulgarca Cepte hesabın otomatik açılır.', 'Continue with Google. Your Bulgarca Cepte account is created the first time you sign in.')}</p>
+          <p>{t('Google hesabınla giriş yap. Google hesabın yoksa yeni sekmede oluşturup buraya dön.', 'Sign in with your Google Account. If you need one, create it in a new tab and return here.')}</p>
           {provider === 'enabled' ? <div className="account-actions">
             <button className="primary" disabled={pending} onClick={() => void submit()}>{t('Google ile giriş yap', 'Sign in with Google')}</button>
-            <button disabled={pending} onClick={() => void submit(true)}>{t('Google ile kayıt ol', 'Sign up with Google')}</button>
+            <a className="account-signup" href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer">
+              {t('Google hesabı oluştur', 'Create a Google Account')}
+            </a>
           </div> : <p role="status">{provider === 'checking' ? t('Google girişi kontrol ediliyor…', 'Checking Google sign-in…')
               : provider === 'unavailable' ? t('Google girişine ulaşılamıyor. Misafir olarak devam edebilirsin.', 'Google sign-in is unavailable. You can continue as a guest.')
               : t('Google girişi henüz etkin değil. Misafir olarak devam edebilirsin.', 'Google sign-in is not enabled yet. You can continue as a guest.')}</p>}

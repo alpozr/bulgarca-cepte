@@ -4,7 +4,7 @@ import { alphabet, dialogues, lesson, reading, verbs, words, type Entry } from '
 import { finish, normalizeAnswer, recordAnswer } from './progress';
 import type { Session } from '@supabase/supabase-js';
 import { Account } from './account';
-import { supabase } from './supabase';
+import { clearAuthReturn, isAuthReturn, supabase } from './supabase';
 import { useLearningProgress } from './use-learning-progress';
 import { buildSentence, subjects } from './builder';
 import { extraDialogues } from './dialogues';
@@ -82,17 +82,24 @@ function Bulgarian({ children }: { children: string }) {
 }
 function App() {
   const [session, setSession] = useState<Session | null>();
+  const [authFailed, setAuthFailed] = useState(false);
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION' && isAuthReturn) {
+        setAuthFailed(!next);
+        clearAuthReturn();
+      }
+      setSession(next);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   if (supabase && session === undefined) {
     return <main className="shell" role="status">{savedLanguage() === 'en' ? 'Restoring session…' : 'Oturum yükleniyor…'}</main>;
   }
-  return <LearningApp key={session?.user.id ?? 'guest'} session={session ?? null} />;
+  return <LearningApp key={session?.user.id ?? 'guest'} session={session ?? null} authFailed={authFailed} />;
 }
-function LearningApp({ session }: { session: Session | null }) {
+function LearningApp({ session, authFailed }: { session: Session | null; authFailed: boolean }) {
   const [language, setLanguage] = useState(savedLanguage);
   const t = (turkish: string, english: string) => language === 'en' ? english : turkish;
   const { progress, update:setProgress, storageFailed, status, ready, retry } = useLearningProgress(session?.user.id);
@@ -215,6 +222,10 @@ function LearningApp({ session }: { session: Session | null }) {
           <button className="quiet" onClick={retry}>{t('Tekrar dene', 'Retry')}</button>
         </>}
       </p>}
+      {authFailed && !session && <p className="notice" role="alert">{t(
+        'Google oturumu tamamlanamadı. Bu sayfadan yeniden giriş yapmayı dene.',
+        'Google sign-in did not finish. Start a new sign-in from this page.',
+      )}</p>}
       {audioFailed && <p className="notice" role="status">{t(
         'Ses çalınamadı. İlk çevrimiçi yüklemenin tamamlandığını kontrol et.',
         'Audio could not play. Make sure the first online load has finished.',

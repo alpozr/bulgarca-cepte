@@ -4,11 +4,11 @@ import { authRedirect, googleAvailable, supabase } from './supabase';
 type Translate = (tr: string, en: string) => string;
 
 export function Account({ email, signedIn, t }: { email?: string; signedIn: boolean; t: Translate }) {
-  const [mode, setMode] = useState<'login' | 'register' | 'account'>();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [provider, setProvider] = useState<'checking' | 'enabled' | 'disabled' | 'unavailable'>('checking');
-  const checkingProvider = !!mode && !signedIn;
+  const checkingProvider = open && !signedIn;
 
   useEffect(() => {
     if (!checkingProvider) return;
@@ -21,7 +21,7 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
     return () => controller.abort();
   }, [checkingProvider]);
 
-  async function submit() {
+  async function submit(register = false) {
     if (!supabase || pending) return;
     setPending(true);
     setFailed(false);
@@ -31,7 +31,11 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
         if (error) throw error;
       } else {
         const { data, error } = await supabase.auth.signInWithOAuth({
-          provider:'google', options:{ redirectTo:authRedirect, skipBrowserRedirect:true },
+          provider:'google', options:{
+            redirectTo:authRedirect,
+            skipBrowserRedirect:true,
+            queryParams:register ? { prompt:'select_account' } : undefined,
+          },
         });
         if (error || !data.url) throw error ?? new Error('Missing redirect');
         window.location.assign(data.url);
@@ -43,30 +47,29 @@ export function Account({ email, signedIn, t }: { email?: string; signedIn: bool
   }
 
   return <>
-    <button className="account-button" onClick={() => { setMode(signedIn ? 'account' : 'login'); setFailed(false); if (!mode) setProvider('checking'); }}>
+    <button className="account-button" aria-expanded={open} onClick={() => {
+      if (!open) { setFailed(false); setProvider('checking'); }
+      setOpen(!open);
+    }}>
       {signedIn ? t('Hesap', 'Account') : t('Giriş', 'Sign in')}
     </button>
-    {mode && <section className="account-dialog" aria-labelledby="account-title">
+    {open && <section className="account-dialog" aria-labelledby="account-title">
       <div className="account-dialog-content">
-        <h2 id="account-title">{mode === 'account' ? t('Hesabım', 'My account') : mode === 'login' ? t('Giriş yap', 'Sign in') : t('Kayıt ol', 'Create an account')}</h2>
+        <h2 id="account-title">{signedIn ? t('Hesabım', 'My account') : t('Giriş ve kayıt', 'Sign in or create an account')}</h2>
         {signedIn ? <>
           {email && <p>{email}</p>}
           <button className="primary" disabled={pending} onClick={() => void submit()}>{t('Çıkış yap', 'Sign out')}</button>
         </> : <>
-          <p>{mode === 'register'
-            ? t('Google hesabınla kayıt ol ve ilerlemeni cihazların arasında taşı.', 'Create an account with Google to keep your progress across devices.')
-            : t('Kaldığın yerden devam etmek için Google hesabınla giriş yap.', 'Sign in with Google to pick up where you left off.')}</p>
-          {provider === 'enabled'
-            ? <button className="primary" disabled={pending} onClick={() => void submit()}>{mode === 'register' ? t('Google ile kayıt ol', 'Sign up with Google') : t('Google ile giriş yap', 'Sign in with Google')}</button>
-            : <p role="status">{provider === 'checking' ? t('Google girişi kontrol ediliyor…', 'Checking Google sign-in…')
+          <p>{t('Google hesabınla devam et. İlk girişte Bulgarca Cepte hesabın otomatik açılır.', 'Continue with Google. Your Bulgarca Cepte account is created the first time you sign in.')}</p>
+          {provider === 'enabled' ? <div className="account-actions">
+            <button className="primary" disabled={pending} onClick={() => void submit()}>{t('Google ile giriş yap', 'Sign in with Google')}</button>
+            <button disabled={pending} onClick={() => void submit(true)}>{t('Google ile kayıt ol', 'Sign up with Google')}</button>
+          </div> : <p role="status">{provider === 'checking' ? t('Google girişi kontrol ediliyor…', 'Checking Google sign-in…')
               : provider === 'unavailable' ? t('Google girişine ulaşılamıyor. Misafir olarak devam edebilirsin.', 'Google sign-in is unavailable. You can continue as a guest.')
               : t('Google girişi henüz etkin değil. Misafir olarak devam edebilirsin.', 'Google sign-in is not enabled yet. You can continue as a guest.')}</p>}
-          <button className="quiet" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-            {mode === 'login' ? t('Kayıt ol', 'Create an account') : t('Giriş yap', 'Sign in')}
-          </button>
         </>}
         {failed && <p role="alert">{t('İşlem tamamlanamadı. Bağlantını kontrol edip tekrar dene.', 'Could not complete the request. Check your connection and try again.')}</p>}
-        <button className="quiet" onClick={() => setMode(undefined)}>{t('Kapat', 'Close')}</button>
+        <button className="quiet" onClick={() => setOpen(false)}>{t('Kapat', 'Close')}</button>
       </div>
     </section>}
   </>;

@@ -47,7 +47,7 @@ izin verir.
 3. Supabase Authentication → URL Configuration altında Site URL ve izinli
    yönlendirme adresi olarak `https://alpozr.github.io/bulgarca-cepte/` ekle.
    Yerel test için kullandığın localhost adresini de izinli adreslere ekle.
-4. GitHub deposunda Settings → Secrets and variables → Actions → Variables
+4. GitHub Pages yayını Bulgarca Cepte projesine bağlıdır. Başka bir proje kullanmak için GitHub deposunda Settings → Secrets and variables → Actions → Variables
    altında, proje API adresini `VITE_SUPABASE_URL`, herkese açık
    `sb_publishable_…` anahtarını `VITE_SUPABASE_PUBLISHABLE_KEY` olarak kaydet.
    GitHub Pages iş akışını yeniden çalıştır. Yerel denemede aynı iki değeri

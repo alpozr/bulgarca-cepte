@@ -82,3 +82,4 @@ summary{cursor:pointer;padding:.4rem 0;min-height:44px}
 .account-actions .primary{margin-top:0}
 .account-signup{display:inline-flex;align-items:center;min-height:44px;padding:.56rem .9rem;border:1px solid var(--line);border-radius:11px;color:var(--green);font-weight:650;text-decoration:none}
 .account-signup:hover{border-color:var(--green)}
+.writing-forms{padding-inline-start:1.2rem;margin:.5rem 0 1.15rem}

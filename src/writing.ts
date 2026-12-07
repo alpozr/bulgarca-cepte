@@ -1,3 +1,5 @@
+import { courseWritingById, writingCourse } from './writing-course.ts';
+
 type WritingKind = 'statement' | 'question';
 
 export type WritingExercise = {
@@ -111,12 +113,11 @@ En çok hangi rengi seviyorsun? (Samimi hitap.)|Which color do you like best? (I
 
 const writingBank = [...courierStatements, ...courierQuestions, ...generalStatements, ...generalQuestions];
 export function writingById(id: string) {
+  if (id.startsWith('writing:course:')) return courseWritingById(id);
   return writingBank.find(exercise => exercise.id === id);
 }
 
 export function dailyWriting(day: number) {
-  const courier = day <= 14;
-  const phaseDay = courier ? day - 1 : day - 15;
-  return (courier ? [courierStatements, courierQuestions] : [generalStatements, generalQuestions])
-    .flatMap(bank => Array.from({ length: 5 }, (_, slot) => bank[(phaseDay * 3 + slot) % bank.length]));
+  const units = writingCourse(day);
+  return [...units.flatMap(unit => unit.statements), ...units.flatMap(unit => unit.questions)];
 }

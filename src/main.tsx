@@ -10,6 +10,7 @@ import { buildSentence, subjects } from './builder';
 import { extraDialogues } from './dialogues';
 import { writingHints } from './writing-hints';
 import { dailyWriting, writingById, type WritingExercise } from './writing';
+import { writingCourse } from './writing-course';
 import { audioFiles } from './audio-map';
 import './style.css';
 
@@ -44,8 +45,9 @@ function shuffle<T,>(items: readonly T[]): T[] {
   return copy;
 }
 
-function vocabulary(card: Entry): Question {
-  const pool = verbs.includes(card) ? verbs : words;
+function vocabulary(card: Entry, lessonCards?: Entry[]): Question {
+  const verb = verbs.includes(card);
+  const pool = lessonCards?.filter(item => verbs.includes(item) === verb) ?? (verb ? verbs : words);
   const choices = [card];
   for (const candidate of shuffle(pool)) {
     if (choices.length === 4) break;
@@ -128,6 +130,7 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
   useEffect(() => { if (feedback) resultRef.current?.focus(); }, [feedback]);
 
   const daily = lesson(day);
+  const writingLesson = writingCourse(day);
   const question = quiz?.questions[index];
   const reviewEntries = Object.entries(progress.reviews);
   const dueIds = reviewEntries.filter(([, review]) => review.due <= now).map(([id]) => id);
@@ -301,7 +304,29 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
         </section>
         <section className="panel"><h2>{t(daily.rule.title, daily.rule.titleEn)}</h2><p>{t(daily.rule.tr, daily.rule.explanationEn)}</p>
           <div className="example"><strong><Bulgarian>{daily.rule.example}</Bulgarian></strong><button className="quiet" onClick={() => play(daily.rule.example)}>{t('Dinle', 'Listen')}</button><br />{language === 'tr' && <>{daily.rule.meaning}<br /></>}<span lang="en">{language === 'tr' ? daily.rule.en : daily.rule.meaningEn ?? daily.rule.en}</span></div>
-          <button className="primary" onClick={() => start({ title:'Günün testi', titleEn:'Daily quiz', lessonDay:day, questions:[...shuffle(daily.cards).map(vocabulary), ...dailyWriting(day).map(writingQuestion)] })}>{t('Ders testine başla', 'Start lesson quiz')}</button>
+        </section>
+        <section className="panel">
+          <h2>{t('Testten önce yazma çalışması', 'Writing before the quiz')}</h2>
+          <p>{t('Örneklerdeki kalıbı çalış. Testte aynı kalıbı aşağıda gösterilen kelimelerle kullanacaksın.',
+            'Study the patterns in the examples. The quiz uses the same patterns with the words listed below.')}</p>
+          {writingLesson.map(unit => <section key={unit.id}>
+            <h3>{unit.title[language]}</h3>
+            <p>{unit.guidance[language]}</p>
+            <div className="example">{unit.examples.map(example => <p key={example.bg}>
+              <strong><Bulgarian>{example.bg}</Bulgarian></strong><br />{example[language]}
+            </p>)}</div>
+            <p className="muted">{t('Testteki kelime biçimleri', 'Word forms used in the quiz')}</p>
+            <ul className="writing-forms">{unit.vocabulary.map(word => <li key={word.base}>
+              <Bulgarian>{word.base}</Bulgarian> {word.form !== word.base && <>→ <Bulgarian>{word.form}</Bulgarian></>} · {word[language]}
+            </li>)}</ul>
+          </section>)}
+          <button className="primary" onClick={() => start({
+            title:'Günün testi', titleEn:'Daily quiz', lessonDay:day,
+            questions:[
+              ...shuffle(daily.cards).map(card => vocabulary(card, daily.cards)),
+              ...dailyWriting(day).map(writingQuestion),
+            ],
+          })}>{t('Ders testine başla', 'Start lesson quiz')}</button>
         </section>
       </> : view === 'Pratik' ? <>
         <h1>{t('Pratik', 'Practice')}</h1>

@@ -71,7 +71,7 @@ test('all lessons offer five statement prompts and five question prompts with st
     ]);
     assert.equal(new Set(exercises.map(item => item.id)).size, 10);
     for (const exercise of exercises) {
-      assert.equal(writingById(exercise.id), exercise);
+      assert.deepEqual(writingById(exercise.id), exercise);
       assert.ok(exercise.prompt);
       assert.ok([exercise.answer, ...exercise.alternatives].every(answer =>
         answer.endsWith(exercise.kind === 'question' ? '?' : '.')));
@@ -168,4 +168,33 @@ test('review labels distinguish a later time today from an earlier clock time to
   assert.equal(formatReviewTime(tomorrow, now, 'tr'), 'Yarın 16:23');
   assert.match(formatReviewTime(tomorrow, now, 'en'), /^Tomorrow/);
   assert.match(formatReviewTime(+new Date(2026, 11, 6, 16, 23), now, 'tr'), /6 Ara 2026/);
+});
+
+test('each of the 90 writing lessons teaches the patterns and word forms its quiz uses', async () => {
+  const { writingCourse } = await import('../src/writing-course.ts');
+  const { dailyWriting, writingById } = await import('../src/writing.ts');
+  const taught = new Set();
+  for (let day = 1; day <= 90; day++) {
+    for (const card of lesson(day).cards) taught.add(card.bg);
+    for (const unit of writingCourse(day)) {
+      assert.ok(unit.guidance.tr && unit.guidance.en);
+      assert.equal(unit.examples.length, 2);
+      for (const [index, noun] of unit.vocabulary.entries()) {
+        assert.ok(taught.has(noun.base), `Day ${day} asks for untaught noun ${noun.base}`);
+        for (const exercise of [unit.statements[index], unit.questions[index]]) {
+          assert.ok(exercise.answer.toLowerCase().includes(noun.form));
+          assert.ok(!unit.examples.some(example => example.bg === exercise.answer));
+        }
+      }
+    }
+  }
+  assert.ok(dailyWriting(2).every(item => !/асансьор|работи/.test(item.answer)));
+  const introductions = [['where', 3], ['when', 4], ['how', 5], ['purpose', 6], ['give', 7]];
+  for (const [pattern, day] of introductions) {
+    for (let previous = 1; previous < day; previous++) {
+      assert.ok(writingCourse(previous).every(unit => unit.id !== pattern));
+    }
+    assert.ok(writingCourse(day).some(unit => unit.id === pattern));
+  }
+  assert.equal(writingById('writing:Работи ли асансьорът?')?.kind, 'question');
 });

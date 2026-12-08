@@ -38,7 +38,7 @@ progress::-moz-progress-bar{background:var(--green);border-radius:8px}
 .day-row button{padding-inline:.6rem}
 select,input{border:1px solid #9cac9f;border-radius:8px;padding:.4rem .55rem;color:var(--dark);background:white}
 .panel{padding:clamp(1rem,3vw,1.55rem);background:#fff;border:1px solid var(--line);border-radius:17px;margin-bottom:1rem}
-.word-grid,.builder,.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.word-grid,.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
 .word-grid h3{margin:.5rem 0 0;color:var(--green)}
 .word{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.65rem 0;border-bottom:1px solid var(--line)}
 .word strong{font-size:1.12rem}
@@ -58,7 +58,6 @@ summary{cursor:pointer;padding:.4rem 0;min-height:44px}
 .wrong{background:#fff0e4;border-color:#daa37b}
 .feedback,.notice{padding:.7rem;border-radius:9px}
 .notice{background:#fff2cf}
-.builder select{display:block;width:100%}
 .alphabet,.calendar{display:grid;gap:.4rem;grid-template-columns:repeat(auto-fit,minmax(54px,1fr))}
 .alphabet button,.calendar button{padding:.25rem}
 .mini{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
@@ -83,3 +82,10 @@ summary{cursor:pointer;padding:.4rem 0;min-height:44px}
 .account-signup{display:inline-flex;align-items:center;min-height:44px;padding:.56rem .9rem;border:1px solid var(--line);border-radius:11px;color:var(--green);font-weight:650;text-decoration:none}
 .account-signup:hover{border-color:var(--green)}
 .writing-forms{padding-inline-start:1.2rem;margin:.5rem 0 1.15rem}
+
+.reading-day{display:flex;align-items:center;gap:.55rem;margin:.5rem 0 1rem}
+.reading-exchanges{padding-inline-start:1.55rem}
+.reading-exchanges li{padding:.75rem 0;border-top:1px solid var(--line)}
+.reading-exchanges p:last-child{margin-bottom:0}
+.reading-exchanges input{width:7.25rem;max-width:100%;min-height:44px;margin:0 .2rem .15rem 0}
+.reading-result{margin-top:.75rem;font-weight:650}

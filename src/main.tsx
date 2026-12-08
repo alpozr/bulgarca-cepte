@@ -6,7 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Account } from './account';
 import { clearAuthReturn, isAuthReturn, supabase } from './supabase';
 import { useLearningProgress } from './use-learning-progress';
-import { buildSentence, subjects } from './builder';
+import { ReadingPractice } from './reading-practice';
 import { extraDialogues } from './dialogues';
 import { writingHints } from './writing-hints';
 import { dailyWriting, writingById, type WritingExercise } from './writing';
@@ -115,7 +115,6 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
   const [score, setScore] = useState(0);
   const [audioFailed, setAudioFailed] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [builder, setBuilder] = useState({ subject: 'Аз', verb: 'нося', object: 'поръчката', mode: 'positive' });
   const resultRef = useRef<HTMLParagraphElement>(null);
   const player = useRef<HTMLAudioElement>(null);
 
@@ -203,7 +202,6 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
     window.scrollTo(0, 0);
   }
 
-  const built = buildSentence(builder);
   const hints = quiz?.isReview && question?.writing && !feedback ? writingHints(question.answer, language) : undefined;
 
   return <>
@@ -346,15 +344,7 @@ function LearningApp({ session, authFailed }: { session: Session | null; authFai
             </button>;
           })}</div>
         </section>
-        <section className="panel"><h2>{t('Kendi cümleni kur', 'Build your own sentence')}</h2><p>{t('Özne ve fiili değiştir. Olumlu cümleyi olumsuza ya da soruya dönüştür.', 'Change the subject and verb. Turn an affirmative sentence into a negative one or a question.')}</p>
-          <div className="builder">
-            <label>{t('Özne', 'Subject')}<select value={builder.subject} onChange={event => setBuilder({ ...builder, subject:event.target.value })}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select></label>
-            <label>{t('Fiil', 'Verb')}<select value={builder.verb} onChange={event => setBuilder({ ...builder, verb:event.target.value })}><option value="нося">{t('taşımak', 'to carry')}</option><option value="виждам">{t('görmek', 'to see')}</option><option value="търся">{t('aramak', 'to look for')}</option></select></label>
-            <label>{t('Nesne', 'Object')}<select value={builder.object} onChange={event => setBuilder({ ...builder, object:event.target.value })}><option value="поръчката">{t('sipariş', 'order')}</option><option value="торбата">{t('torba', 'bag')}</option><option value="кутията">{t('kutu', 'box')}</option></select></label>
-            <label>{t('Cümle türü', 'Sentence type')}<select value={builder.mode} onChange={event => setBuilder({ ...builder, mode:event.target.value })}><option value="positive">{t('Olumlu', 'Affirmative')}</option><option value="negative">{t('Olumsuz', 'Negative')}</option><option value="question">{t('Soru (ли)', 'Question (ли)')}</option></select></label>
-          </div><div className="example" aria-live="polite"><strong><Bulgarian>{built}</Bulgarian></strong><button className="quiet" onClick={() => play(built)}>{t('Dinle', 'Listen')}</button><br />{reading(built, language)}</div>
-        </section>
-        <section className="panel"><h2>{t('Kiril alfabesi', 'Cyrillic alphabet')}</h2><div className="alphabet">{alphabet.map(([letter, sound]) => <button key={letter} onClick={() => play(letter)}><strong lang="bg">{letter.toUpperCase()} {letter}</strong><br />{language === 'tr' ? sound : reading(letter, language)}</button>)}</div></section>
+        <ReadingPractice key={day} day={day} onDayChange={setDay} language={language} />
       </> : <>
         <h1>{t('İlerleme', 'Progress')}</h1>
         <section className="panel"><h2>{t('Öğrenme istatistikleri', 'Learning statistics')}</h2>

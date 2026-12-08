@@ -198,3 +198,27 @@ test('each of the 90 writing lessons teaches the patterns and word forms its qui
   }
   assert.equal(writingById('writing:Работи ли асансьорът?')?.kind, 'question');
 });
+
+test('all 90 days have distinct two-speaker reading exercises using only their five taught verbs', async () => {
+  const { dailyReading } = await import('../src/daily-reading.ts');
+  const signatures = new Set();
+  for (let day = 1; day <= 90; day++) {
+    const { exchanges } = dailyReading(day);
+    assert.deepEqual(exchanges.map(item => item.verb.id).sort(), lesson(day).cards.slice(0, 5).map(card => card.id).sort());
+    assert.equal(new Set(exchanges.flatMap(item => [item.question.speaker, item.reply.speaker])).size, 2);
+    for (const { verb, question, reply } of exchanges) {
+      assert.notEqual(question.blank, reply.blank);
+      assert.match(question.answer, /^[\p{Script=Cyrillic}]+$/u);
+      assert.equal(reply.answer, verb.bg === 'струвам' ? 'струва' : verb.bg.split(' ')[0]);
+    }
+    signatures.add(JSON.stringify(exchanges));
+  }
+  assert.equal(signatures.size, 90);
+  assert.match(dailyReading(1).exchanges[0].question.before, /Ти ли/);
+  const reflexive = dailyReading(4).exchanges.find(item => item.verb.bg === 'качвам се');
+  assert.match(reflexive.question.after, /ли се/);
+  assert.match(reflexive.reply.before, /аз се/);
+  const price = dailyReading(6).exchanges.find(item => item.verb.bg === 'струвам');
+  assert.equal(price.question.answer, 'струва');
+  assert.ok(dailyReading(11).exchanges.every(item => item.question.before.startsWith('Вие')));
+});
